@@ -4,6 +4,7 @@ import sys
 import unittest
 import zipfile
 from contextlib import ExitStack
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -12,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import mnr_trip_finder as finder
 
 
-def schedule_zip(origin, destination):
+def schedule_zip(origin, destination, **overrides):
     files = {
         "stops.txt": f"stop_id,stop_name\n1,{origin}\n2,{destination}\n",
         "trips.txt": "trip_id,service_id,trip_short_name\ntrip,weekend,123\n",
@@ -23,6 +24,7 @@ def schedule_zip(origin, destination):
         ),
         "calendar_dates.txt": "service_id,date,exception_type\nweekend,20990103,1\n",
     }
+    files.update({f"{name}.txt": content for name, content in overrides.items()})
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as archive:
         for name, content in files.items():
@@ -71,6 +73,61 @@ class TestTripFinder(unittest.TestCase):
         self.assertEqual(trips[0]["departure_status"], "Delayed 5 min(s)")
         self.assertEqual(self.http_get.call_args_list[0].args, (finder.GTFS_STATIC_URL,))
         self.http_get.assert_called_with(realtime_url)
+
+    def find_at(self, now, host_date, **fixture):
+        self.http_get.return_value = Mock(content=schedule_zip("Origin", "Destination", **fixture))
+        service = finder.MNR_Trip_Finder(static_url=finder.NJT_STATIC_URL, realtime_url=None)
+        frozen_now = datetime.fromisoformat(now).replace(tzinfo=finder.TZ)
+        with patch.object(finder, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = frozen_now
+            with patch.object(finder, "date", create=True) as host_clock:
+                host_clock.today.return_value = date.fromisoformat(host_date)
+                return service.find_trips("Origin", "Destination")
+
+    def test_default_service_date_stays_eastern_when_utc_date_rolls_over(self):
+        trips = self.find_at(
+            "2099-01-03T20:00", "2099-01-04",
+            stop_times=(
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                "trip,20:31:00,20:31:00,1,1\n"
+                "trip,20:55:00,20:55:00,2,2\n"
+            ),
+        )
+        self.assertEqual([t["scheduled_departure_time"] for t in trips], ["08:31 PM"])
+
+    def test_after_midnight_departure_appears_on_both_sides_of_midnight(self):
+        for now, host_date in (("2099-01-03T23:50", "2099-01-03"), ("2099-01-04T00:05", "2099-01-04")):
+            with self.subTest(now=now):
+                trips = self.find_at(
+                    now, host_date,
+                    stop_times=(
+                        "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                        "trip,24:11:00,24:11:00,1,1\n"
+                        "trip,24:35:00,24:35:00,2,2\n"
+                    ),
+                )
+                self.assertEqual([t["scheduled_departure_time"] for t in trips], ["12:11 AM"])
+                self.assertEqual(trips[0]["raw_departure_time"], datetime(2099, 1, 4, 0, 11, tzinfo=finder.TZ))
+                self.assertEqual(trips[0]["duration_minutes"], 24)
+
+    def test_prohibited_pickup_or_dropoff_is_excluded_but_blank_is_allowed(self):
+        trips = self.find_at(
+            "2099-01-03T07:00", "2099-01-03",
+            trips=(
+                "trip_id,service_id\n"
+                "no_pickup,weekend\nno_dropoff,weekend\nallowed,weekend\n"
+            ),
+            stop_times=(
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type\n"
+                "no_pickup,08:00:00,08:00:00,1,1,1,0\n"
+                "no_pickup,08:25:00,08:25:00,2,2,0,0\n"
+                "no_dropoff,08:30:00,08:30:00,1,1,0,0\n"
+                "no_dropoff,08:55:00,08:55:00,2,2,0,1\n"
+                "allowed,09:00:00,09:00:00,1,1,,1\n"
+                "allowed,09:25:00,09:25:00,2,2,1,\n"
+            ),
+        )
+        self.assertEqual([t["trip_id"] for t in trips], ["allowed"])
 
 
 class TestTripAPI(unittest.TestCase):

@@ -56,6 +56,8 @@ curl -fsSG http://localhost:8080/find-trips --data-urlencode agency=njt --data-u
 
 Use `agency=mnr` or omit `agency` for Metro-North. The existing `/find-mnr-trips` endpoint still works. Both endpoints accept an optional `date` in `YYYY-MM-DD` format and return a JSON object with a `trips` array. For NJ Transit, `departure_status` and `arrival_status` are `null`.
 
+Upcoming departures use the New York date and time, including trains still to depart from the previous day's service. A `date` other than today selects that GTFS service day, which can include departures after midnight.
+
 ## Tests
 
 ```bash
@@ -68,7 +70,6 @@ python -m unittest discover -s tests -v
 - **GTFS Static**: [Metro-North Google Transit Feed](http://web.mta.info/developers/data/mnr/google_transit.zip)
 - **GTFS Realtime**: [MTA Realtime Feed](https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/mnr%2Fgtfs-mnr)
 - **NJ Transit static GTFS**: [NJ Transit Rail Feed](https://raildata.njtransit.com/api/GTFSRT/getGTFS)
-
 
 
 
