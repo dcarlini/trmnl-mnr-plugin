@@ -32,11 +32,13 @@ def schedule_zip(origin, destination, **overrides):
     return data.getvalue()
 
 
-def realtime_fixture():
+def realtime_fixture(start_date=None):
     feed = finder.gtfs_realtime_pb2.FeedMessage()
     feed.header.gtfs_realtime_version = "2.0"
     entity = feed.entity.add(id="123")
     entity.trip_update.trip.trip_id = "trip"
+    if start_date is not None:
+        entity.trip_update.trip.start_date = start_date
     stop = entity.trip_update.stop_time_update.add(stop_id="1")
     stop.departure.delay = 300
     return feed.SerializeToString()
@@ -73,6 +75,33 @@ class TestTripFinder(unittest.TestCase):
         self.assertEqual(trips[0]["departure_status"], "Delayed 5 min(s)")
         self.assertEqual(self.http_get.call_args_list[0].args, (finder.GTFS_STATIC_URL,))
         self.http_get.assert_called_with(realtime_url)
+
+    def test_realtime_delay_only_applies_to_one_service_day(self):
+        schedule = schedule_zip(
+            "Stamford", "Grand Central",
+            calendar_dates="service_id,date,exception_type\nweekend,20990103,1\nweekend,20990104,1\n",
+            stop_times=(
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                "trip,24:30:00,24:30:00,1,1\n"
+                "trip,24:59:00,24:59:00,2,2\n"
+            ),
+        )
+        delayed = "Delayed 5 min(s)"
+        for start_date, expected in (
+            ("20990103", [delayed, None]),
+            ("20990104", [None, delayed]),
+            ("20990102", [None, None]),
+            (None, [delayed, None]),
+        ):
+            with self.subTest(start_date=start_date):
+                self.http_get.side_effect = [Mock(content=schedule), Mock(content=realtime_fixture(start_date))]
+                service = finder.MNR_Trip_Finder(use_realtime=True)
+                with patch.object(finder, "datetime", wraps=datetime) as clock:
+                    clock.now.return_value = datetime(2099, 1, 4, 0, 5, tzinfo=finder.TZ)
+                    trips = service.find_trips("Stamford", "Grand Central")
+
+                self.assertEqual([t["raw_departure_time"].day for t in trips], [4, 5])
+                self.assertEqual([t["departure_status"] for t in trips], expected)
 
     def find_at(self, now, host_date, **fixture):
         self.http_get.return_value = Mock(content=schedule_zip("Origin", "Destination", **fixture))

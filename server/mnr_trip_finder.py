@@ -82,6 +82,7 @@ class MNR_Trip_Finder:
                 continue
 
             trip_id = entity.trip_update.trip.trip_id
+            start_date = entity.trip_update.trip.start_date
             entry_id = entity.id
 
             for stop_time_update in entity.trip_update.stop_time_update:
@@ -102,7 +103,7 @@ class MNR_Trip_Finder:
                 arrival = stop_time_update.arrival.time if stop_time_update.HasField("arrival") and stop_time_update.arrival.HasField("time") else None
                 departure = stop_time_update.departure.time if stop_time_update.HasField("departure") and stop_time_update.departure.HasField("time") else None
 
-                updates[(entry_id, stop_id)] = {
+                updates[(entry_id, stop_id, start_date)] = {
                     "trip_id": trip_id,
                     "stop_id": stop_id,
                     # "arrival_time": datetime.fromtimestamp(arrival).strftime("%I:%M %p") if arrival else None,
@@ -146,20 +147,20 @@ class MNR_Trip_Finder:
                     valid_services.discard(row["service_id"])
         return valid_services
 
-    def get_realtime_updates_for_trip(self, realtime_updates, trip_short_name, trip_id, from_id, to_id):
-        def safe_format(raw_time):
-            try:
-                return datetime.strptime(raw_time, "%I:%M %p").strftime("%I:%M %p") if raw_time else None
-            except:
-                return raw_time
+    def get_realtime_updates_for_trip(self, realtime_updates, trip_short_name, trip_id,
+                                      from_id, to_id, service_date, allow_undated):
+        start_date = service_date.strftime("%Y%m%d")
+        dates = (start_date, "") if allow_undated else (start_date,)
 
-        dep_key_short = (trip_short_name, from_id)
-        arr_key_short = (trip_short_name, to_id)
-        dep_key_id = (trip_id, from_id)
-        arr_key_id = (trip_id, to_id)
+        def get_stop_update(stop_id):
+            for date_key in dates:
+                for trip_key in (trip_short_name, trip_id):
+                    update = realtime_updates.get((trip_key, stop_id, date_key))
+                    if update is not None:
+                        return update
 
-        dep_update = realtime_updates.get(dep_key_short) or realtime_updates.get(dep_key_id)
-        arr_update = realtime_updates.get(arr_key_short) or realtime_updates.get(arr_key_id)
+        dep_update = get_stop_update(from_id)
+        arr_update = get_stop_update(to_id)
 
         # updated_departure_time = safe_format(dep_update["departure_time"]) if dep_update else None
         # updated_arrival_time = safe_format(arr_update["arrival_time"]) if arr_update else None
@@ -222,14 +223,17 @@ class MNR_Trip_Finder:
 
                 track = from_stop.get("stop_headsign", "") or from_stop.get("track", "") or "N/A"
                 trip_short_name = trip_short_name_map.get(trip_id, "")
-                departure_status, arrival_status = self.get_realtime_updates_for_trip(
-                    realtime_updates, trip_short_name, trip_id, from_id, to_id)
 
                 last_stop = stop_id_to_name.get(stops_sorted[-1]["stop_id"], stops_sorted[-1]["stop_id"])
-                for service_date in trip_dates:
+                allow_undated = True
+                for service_date in sorted(trip_dates):
                     dep_time_dt = self.parse_gtfs_time(from_stop["departure_time"], service_date)
                     if upcoming_only and dep_time_dt <= now:
                         continue
+
+                    departure_status, arrival_status = self.get_realtime_updates_for_trip(
+                        realtime_updates, trip_short_name, trip_id, from_id, to_id, service_date, allow_undated)
+                    allow_undated = False
 
                     arr_time_dt = self.parse_gtfs_time(to_stop["arrival_time"], service_date)
                     if arr_time_dt < dep_time_dt:
