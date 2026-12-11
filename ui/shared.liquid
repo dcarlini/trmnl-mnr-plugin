@@ -1,4 +1,5 @@
 {% template nextrip %}
+{% assign agency = trmnl.plugin_settings.custom_fields_values.agency | default: 'mnr' %}
 {% if full_width %}{% assign truncate = 50 %}
 {% else %}{% assign truncate = 30 %}
 {% endif %}
@@ -42,7 +43,7 @@
         {% if full_width %}
           <td><span class="label">{{ item.track | truncate: truncate }}</span></td>
         {% endif %}
-        <td><span class="label">{{ item.departure_status | truncate: truncate }}</span></td>
+        <td><span class="label">{% if agency == 'njt' %}Scheduled{% else %}{{ item.departure_status | truncate: truncate }}{% endif %}</span></td>
       </tr>
       {% endfor %}
       {% if count == 0 %}
@@ -56,9 +57,15 @@
 {% endtemplate %}
 
 {% template title_bar %}
+{% assign agency = trmnl.plugin_settings.custom_fields_values.agency | default: 'mnr' %}
 <div class="title_bar">
+  {% if agency == 'njt' %}
+  <img class="image image-stroke" src="https://www.google.com/s2/favicons?sz=48&domain_url=https%3A%2F%2Fwww.njtransit.com"/>
+  <span class="title">NJ Transit - </span>
+  {% else %}
   <img class="image image-stroke" src="https://www.google.com/s2/favicons?sz=48&domain_url=https%3A%2F%2Fwww.mta.info%2Fagency%2Fmetro-north-railroad"/>
-  {% if full_width %}<span class="title">Metro North Departures - </span>{% endif %}
+  <span class="title">Metro-North - </span>
+  {% endif %}
   <span class="title">{{  trmnl.plugin_settings.custom_fields_values.origin }}</span>
   <span class="title"> to </span>
   <span class="title">{{ trmnl.plugin_settings.custom_fields_values.destination }}</span>

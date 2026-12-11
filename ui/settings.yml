@@ -4,15 +4,22 @@ no_screen_padding: 'no'
 dark_mode: 'no'
 static_data: ''
 polling_verb: get
-polling_url: https://trmnl-mnr-plugin-server-956348378776.us-east4.run.app/find-mnr-trips?origin={{ origin }}&destination={{ destination }}
+polling_url: "https://trmnl-mnr-plugin-server-956348378776.us-east4.run.app/find-trips?agency={{ agency | default: 'mnr' }}&origin={{ origin }}&destination={{ destination }}"
 polling_headers: ''
 id: 97591
 custom_fields:
 - keyname: About
   name: About This Plugin
   field_type: author_bio
-  description: Upcoming departures for NY/CT Metro North Railroad
+  description: Upcoming departures for Metro-North Railroad and NJ Transit
   github_url: https://github.com/dcarlini/trmnl-mnr-plugin
+- keyname: agency
+  field_type: select
+  name: Agency
+  options:
+  - Metro-North Railroad: mnr
+  - NJ Transit: njt
+  default: mnr
 - keyname: origin
   field_type: string
   name: Origin
@@ -23,5 +30,5 @@ custom_fields:
   name: Destination
   description: The trip destination
   placeholder: Stamford
-name: Metro North Departures
+name: Train Departures
 refresh_interval: 60

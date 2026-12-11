@@ -8,20 +8,24 @@ from io import BytesIO
 from datetime import datetime, date, time, timedelta
 from collections import defaultdict
 from google.transit import gtfs_realtime_pb2
-import pytz
+from zoneinfo import ZoneInfo
 
 GTFS_STATIC_URL = "http://web.mta.info/developers/data/mnr/google_transit.zip"
 GTFS_REALTIME_URL = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/mnr%2Fgtfs-mnr"
-TZ = pytz.timezone("America/New_York")
+NJT_STATIC_URL = "https://raildata.njtransit.com/api/GTFSRT/getGTFS"
+TZ = ZoneInfo("America/New_York")
 
 class MNR_Trip_Finder:
-    def __init__(self, use_local_path=None, use_realtime=False):
+    def __init__(self, use_local_path=None, use_realtime=False, *,
+                 static_url=GTFS_STATIC_URL, realtime_url=GTFS_REALTIME_URL):
         self.gtfs_data = {}
         self.use_realtime = use_realtime
+        self.static_url = static_url
+        self.realtime_url = realtime_url
         self._gtfs_lock = threading.Lock()
+        self._update_gtfs_data(use_local_path)
         self._gtfs_thread = threading.Thread(target=lambda: self._periodic_update_gtfs(use_local_path), daemon=True)
         self._gtfs_thread.start()
-        self._update_gtfs_data(use_local_path)
 
     def _update_gtfs_data(self, use_local_path=None):
         with self._gtfs_lock:
@@ -40,7 +44,7 @@ class MNR_Trip_Finder:
         if use_local_path and os.path.isfile(use_local_path):
             zip_source = open(use_local_path, "rb")
         else:
-            response = requests.get(GTFS_STATIC_URL, timeout=30)
+            response = requests.get(self.static_url, timeout=30)
             response.raise_for_status()
             zip_source = BytesIO(response.content)
 
@@ -66,7 +70,7 @@ class MNR_Trip_Finder:
         return files
 
     def get_trip_updates(self):
-        response = requests.get(GTFS_REALTIME_URL)
+        response = requests.get(self.realtime_url)
         response.raise_for_status()
 
         feed = gtfs_realtime_pb2.FeedMessage()
@@ -194,7 +198,7 @@ class MNR_Trip_Finder:
         trip_short_name_map = {t["trip_id"]: t.get("trip_short_name", "") for t in self.gtfs_data["trips.txt"]}
         upcoming_trips = []
         realtime_updates = {}
-        if self.use_realtime:
+        if self.use_realtime and self.realtime_url:
             try:
                 realtime_updates = self.get_trip_updates()
             except Exception as e:

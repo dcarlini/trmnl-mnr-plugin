@@ -1,28 +1,18 @@
 # TRMNL-MNR-PLUGIN 
 
-This project is also used as a plugin for the [TRMNL](https://usetrmnl.com/) app — a platform for displaying real-time data on low-power **e-ink displays**.
-
-It includes server side Flask restful api.
-for querying upcoming Metro-North Railroad (MNR) train trips. It combines **static GTFS** data with **real-time GTFS-RT** feeds to give you accurate departure, arrival, and delay information between any two MNR stations.
-
-The TRMNL plugin UI queries the Flask API hosted by this project.
-The JSON response is parsed and rendered visually defined by liquid templates
+This [TRMNL](https://usetrmnl.com/) plugin displays upcoming Metro-North Railroad (MNR) and NJ Transit (NJT) departures on e-ink displays. Its Flask API reads **static GTFS** schedules for both agencies and adds **GTFS-Realtime** status for Metro-North when available. NJ Transit results are schedule-only; they do not include live status or track assignments.
 
 ## Server Side
 
 - Search for upcoming trips by **origin** and **destination**
-- Real-time updates for departures, arrivals, and delays
+- Real-time status for Metro-North departures and arrivals
 - GTFS static + real-time data integration
 - CLI utility and Flask API
 - Docker-ready deployment
 
 ## Plugin Integration
 
-- Retrieves real-time Metro-North Railroad (MNR) departures between configured origin and destination stations.
-- Filters and formats trips for clean, minimal presentation.
-- Periodically updates to reflect:
-  - Delays
-  - Track assignments
+Choose **Metro-North Railroad** (the default) or **NJ Transit** in the **Agency** setting, then enter the origin and destination station names as listed in that agency's GTFS feed (case-insensitive). For NJ Transit, try `Newark Penn Station` to `New York Penn Station`. The plugin labels NJ Transit rows **Scheduled**.
 
 
 ## 📦 Installation
@@ -58,36 +48,18 @@ Start the API server:
 python server/mnr_trip_finder_api.py
 ```
 
-Then access via:
+Query NJ Transit:
 
+```bash
+curl -fsSG http://localhost:8080/find-trips --data-urlencode agency=njt --data-urlencode 'origin=Newark Penn Station' --data-urlencode 'destination=New York Penn Station'
 ```
-http://localhost:8080/find-mnr-trips?origin=Stamford&destination=Grand%20Central
-```
 
-Returns:
+Use `agency=mnr` or omit `agency` for Metro-North. The existing `/find-mnr-trips` endpoint still works. Both endpoints accept an optional `date` in `YYYY-MM-DD` format and return a JSON object with a `trips` array. For NJ Transit, `departure_status` and `arrival_status` are `null`.
 
-```json
-{
-  "trips": [
-    {
-      "trip_id": "...",
-      "trip_short_name": "...",
-      "origin": "...",
-      "destination": "...",
-      "scheduled_departure_time": "...",
-      "updated_departure_time": "...",
-      "scheduled_arrival_time": "...",
-      "updated_arrival_time": "...",
-      "departure_delay": ...,
-      "arrival_delay": ...,
-      "track": "...",
-      "duration_minutes": ...,
-      "stop_count": ...,
-      "last_stop": "...",
-      "stops": [...]
-    }
-  ]
-}
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
 ```
 
 
@@ -95,8 +67,7 @@ Returns:
 
 - **GTFS Static**: [Metro-North Google Transit Feed](http://web.mta.info/developers/data/mnr/google_transit.zip)
 - **GTFS Realtime**: [MTA Realtime Feed](https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/mnr%2Fgtfs-mnr)
-
-
+- **NJ Transit static GTFS**: [NJ Transit Rail Feed](https://raildata.njtransit.com/api/GTFSRT/getGTFS)
 
 
 
